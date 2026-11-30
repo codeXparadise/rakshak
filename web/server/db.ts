@@ -108,7 +108,12 @@ const SEED_SAFE_ZONES: Omit<SafeZone, 'id'>[] = [
   },
 ];
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_SERVERLESS = Boolean(
+  process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+);
+export const DATA_DIR = IS_SERVERLESS
+  ? '/tmp/rakshak-data'
+  : path.resolve(process.cwd(), 'data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });

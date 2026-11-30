@@ -9,6 +9,9 @@ import type {
 
 export const OFFICIAL_LOGO_PATH = '/assets/rakshak_logo.png';
 
+export const ANDROID_APK_DOWNLOAD_URL =
+  'https://github.com/ravi-chavancodes/RAKSHAKS/releases/download/stable-prototype/rakshak.apk';
+
 export const DEFAULT_ANDROID_PERMISSIONS: DevicePermission[] = [
   {
     permissionKey: 'location',

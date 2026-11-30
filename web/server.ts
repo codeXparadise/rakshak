@@ -448,6 +448,9 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(400).json({ error: err.message || 'Request failed.' });
 });
 
+export { app };
+export default app;
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
@@ -470,4 +473,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL && !process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+  startServer();
+}

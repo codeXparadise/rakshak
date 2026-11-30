@@ -7,6 +7,7 @@ import {
   CheckCheck,
   ClipboardList,
   Clock,
+  Download,
   HeartPulse,
   MapPin,
   Navigation,
@@ -32,6 +33,7 @@ import type {
   UserProfile,
 } from '../types/rakshak';
 import {
+  ANDROID_APK_DOWNLOAD_URL,
   CATEGORY_META,
   OFFICIAL_LOGO_PATH,
   formatShortTime,
@@ -343,6 +345,16 @@ export const HomeHubScreen: React.FC<HomeHubScreenProps> = ({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0 relative">
+            <a
+              href={ANDROID_APK_DOWNLOAD_URL}
+              download="rakshak.apk"
+              title="Click to download the Android APK (Beta Testing)"
+              className="hidden sm:inline-flex h-11 px-3 rounded-2xl bg-[#ECEEF4] dark:bg-[#1B2230] border border-black/[0.06] dark:border-white/[0.08] items-center gap-1.5 text-xs font-semibold text-[#141923] dark:text-white hover:bg-[#E1E5F0] dark:hover:bg-[#242E40] transition-all"
+            >
+              <Download className="w-4 h-4 text-[#0047A9] dark:text-[#60A5FA]" />
+              <span>APK</span>
+            </a>
+
             <ThemeToggle resolvedDark={resolvedDark} onToggle={onToggleTheme} />
 
             <button

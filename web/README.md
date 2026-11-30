@@ -34,3 +34,12 @@ Citizen emergency response web portal built with **Express**, **Vite**, **React 
    npx tsx --test src/utils/emergencyLogic.test.ts
    npm run build
    ```
+
+---
+
+## Deploying to Vercel & Netlify
+
+Set the project root/base directory to `web/` and configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`:
+
+- **Vercel:** Uses [vercel.json](vercel.json) + [api/index.ts](api/index.ts) (serves `dist/` static assets + Express `/api/*` serverless function).
+- **Netlify:** Uses [netlify.toml](netlify.toml) + [netlify/functions/api.ts](netlify/functions/api.ts) (serves `dist/` + `/api/*` Netlify Function).

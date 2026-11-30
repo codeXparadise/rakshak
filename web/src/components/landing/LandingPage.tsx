@@ -1,18 +1,23 @@
 import React, { useState } from "react";
 import {
   ArrowUpRight,
+  Download,
   Flame,
   HeartPulse,
   Menu,
   PawPrint,
   Phone,
+  Smartphone,
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { RakshakStoryCanvas } from "./rakshak-story-canvas";
 import { copy } from "../../lib/copy";
 import { scaleOnHover } from "../../lib/motion";
-import { OFFICIAL_LOGO_PATH } from "../../utils/emergencyLogic";
+import {
+  ANDROID_APK_DOWNLOAD_URL,
+  OFFICIAL_LOGO_PATH,
+} from "../../utils/emergencyLogic";
 import { ThemeToggle } from "../ThemeToggle";
 
 interface LandingPageProps {
@@ -140,6 +145,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <ThemeToggle resolvedDark={resolvedDark} onToggle={onToggleTheme} />
 
             <a
+              href={ANDROID_APK_DOWNLOAD_URL}
+              download="rakshak.apk"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border-default bg-surface-subtle px-3.5 text-caption font-semibold text-strong transition-colors hover:bg-surface"
+            >
+              <Download className="size-3.5 text-accent-primary" aria-hidden="true" />
+              <span>Download App</span>
+            </a>
+
+            <a
               href="tel:112"
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-accent-border bg-accent-soft px-3.5 text-caption font-semibold text-accent-primary transition-colors hover:bg-accent-primary hover:text-accent-primary-foreground"
             >
@@ -193,6 +207,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               How it works
             </a>
             <div className="flex flex-col gap-2 pt-2">
+              <a
+                href={ANDROID_APK_DOWNLOAD_URL}
+                download="rakshak.apk"
+                onClick={() => setMobileOpen(false)}
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-subtle text-caption font-semibold text-strong"
+              >
+                <Download className="size-4 text-accent-primary" aria-hidden="true" />
+                <span>Download Android APK (Beta Testing)</span>
+              </a>
               <button
                 type="button"
                 onClick={() => {
@@ -223,6 +246,39 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="space-y-16 pb-10 sm:space-y-24">
           {/* 1. Full-bleed scroll storytelling narrative */}
           <RakshakStoryCanvas onReportClick={onReportEmergency} />
+
+          {/* 1.5 Android Beta Testing APK Download */}
+          <section
+            aria-label="Download Android APK for Beta Testing"
+            className="mx-auto max-w-[1200px] px-4 sm:px-6"
+          >
+            <div className="flex flex-col justify-between gap-4 rounded-xl border border-accent-border bg-surface p-5 shadow-layered-sm sm:flex-row sm:items-center sm:p-6">
+              <div className="flex items-start gap-3.5">
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-primary">
+                  <Smartphone className="size-5" aria-hidden="true" />
+                </div>
+                <div className="space-y-1">
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-accent-primary">
+                    Android App · Beta Testing
+                  </span>
+                  <p className="font-heading text-body-lg font-bold text-strong">
+                    Click to download the Android APK (Beta Testing)
+                  </p>
+                  <p className="text-body-sm text-muted-ink">
+                    Install rakshak.apk on Android 8.0+ devices for GPS SOS dispatch, CameraX evidence capture, and real-time responder tracking.
+                  </p>
+                </div>
+              </div>
+              <a
+                href={ANDROID_APK_DOWNLOAD_URL}
+                download="rakshak.apk"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-strong px-5 text-caption font-semibold text-surface shadow-layered-sm transition-transform hover:scale-[1.02]"
+              >
+                <Download className="size-4" aria-hidden="true" />
+                <span>Download rakshak.apk</span>
+              </a>
+            </div>
+          </section>
 
           {/* 2. Architectural overview split */}
           <section

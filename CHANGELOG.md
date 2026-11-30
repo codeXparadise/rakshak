@@ -16,6 +16,7 @@ All notable changes to the **RAKSHAK** platform (`ravi-chavancodes/RAKSHAKS`) ar
   - Citizen-only login/registration enforcement across both `web/` (`RoleForbiddenError` HTTP `403`) and `android/` (`assertCitizenOnlyAccount`).
   - Removed the unauthenticated `"Quick Desk"` bypass from the Responder login screen.
 - **CI/CD & Android Release Pipeline:** Updated `.github/workflows/ci.yml` for the monorepo and added `.github/workflows/release.yml` to build and publish `rakshak.apk`.
+- **Web APK Download & Serverless Deployment Configs:** Added direct `rakshak.apk` beta testing download buttons to the Citizen Web App navigation bar and landing page (`LandingPage.tsx`, `HomeHubScreen.tsx`), added Vercel (`vercel.json`, `web/api/index.ts`) and Netlify (`netlify.toml`, `web/netlify/functions/api.ts`) deployment configs for both `web/` and `responder/`, and made `web/server.ts` / `web/server/db.ts` serverless-safe (`/tmp/rakshak-data` fallback).
 
 ### Fixed
 - Resolved unauthenticated access to Responder Console pages and operational APIs.

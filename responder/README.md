@@ -57,3 +57,12 @@ npm run lint                                # ESLint
 npm run build                               # Next.js production build
 python -m unittest scripts/test_install.py  # Python model downloader tests
 ```
+
+---
+
+## Deploying to Vercel & Netlify
+
+Set the project root/base directory to `responder/` and configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `AI_SIDECAR_URL`:
+
+- **Vercel:** Configured via [vercel.json](vercel.json) (`nextjs` framework preset + `no-store` API headers).
+- **Netlify:** Configured via [netlify.toml](netlify.toml) (`publish = ".next"`, Node 22).
