@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes to the RAKSHAK platform are documented in this file.
+All notable changes to the **RAKSHAK** platform (`ravi-chavancodes/RAKSHAKS`) are documented in this file.
+
+## [0.3.0] - Stable Prototype (`stable-prototype`) - 2026-12-01
+
+### Added
+- **Multi-Project Monorepo Consolidation (`rakshak-app`):** Unified the **Android Citizen App** (`android/`), **Citizen Web App** (`web/`), and **Responder & Local AI Dispatch Console** (`responder/`) into a single repository sharing one Supabase backend.
+- **Native Android App (`android/`):** Kotlin + Jetpack Compose application with Supabase Auth (email/OTP/password reset), FusedLocationProvider GPS triangulation, CameraX evidence capture, SOS countdown & witness reporting, Medical ID, and live case tracking.
+- **Citizen Web App (`web/`):** Express + Vite + React 19 application with citizen registration/login, live SSE + Supabase Realtime telemetry, audio/photo/video evidence upload, safe zones locator, and optional local SQLite mirror.
+- **Responder Console + Local AI Triage (`responder/`):** Next.js 16 operational console with MapLibre GL tactical map, division boards (`human`, `fire`, `animal`), back-office hub management, field drill simulation, and FastAPI local AI sidecar powered by **Cactus Mirage** (vision/OCR) and **Laya Multilingual** (priority/category routing).
+- **Cross-Platform Model & Dependency Installer (`responder/scripts/`):** Added `download_models.py`, `install.mjs`, `run_ai_service.mjs`, and `test_install.py` to automatically detect and download missing local AI models (`convaiinnovations/laya-multilingual` and `Cactus-Compute/mirage`) into `responder/model/` across Windows, macOS, and Linux, plus `server.py` auto-bootstrap.
+- **Strict Role-Based Access Control (RBAC) & Route Lockdown:**
+  - Database-level mutual exclusion triggers (`enforce_citizen_role_exclusivity`, `enforce_responder_role_exclusivity`), `profiles.role = 'citizen'` constraint, and hardened RLS policies preventing privilege escalation on `responder_profiles`.
+  - Next.js 16 `proxy.ts`, server-side session verification (`requireResponderSession`, `requireResponderApiAuth`), HTTP-only cookies, and `/api/auth/*` endpoints locking down every Responder page and API route.
+  - Citizen-only login/registration enforcement across both `web/` (`RoleForbiddenError` HTTP `403`) and `android/` (`assertCitizenOnlyAccount`).
+  - Removed the unauthenticated `"Quick Desk"` bypass from the Responder login screen.
+- **CI/CD & Android Release Pipeline:** Updated `.github/workflows/ci.yml` for the monorepo and added `.github/workflows/release.yml` to build and publish `rakshak.apk`.
+
+### Fixed
+- Resolved unauthenticated access to Responder Console pages and operational APIs.
+- Fixed cross-role credential leakage where citizen accounts could sign into the Responder portal or responder/admin accounts could auto-provision citizen profiles on Web/Android.
+- Made `web/supabase/schema.sql` fully idempotent (`DROP POLICY IF EXISTS`) for safe repeated migrations.
 
 ## [0.2.0] - 2026-11-27
 

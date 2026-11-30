@@ -1,0 +1,23 @@
+{
+  "name": "RAKSHAK — Smart Emergency Response",
+  "short_name": "RAKSHAK",
+  "description": "Smart Emergency Response Android Application with live SOS dispatch, GPS triangulation, voice & media evidence, medical ID, and real-time case tracking.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B0E14",
+  "theme_color": "#0047A9",
+  "categories": [
+    "utilities",
+    "medical",
+    "navigation"
+  ],
+  "icons": [
+    {
+      "src": "/assets/rakshak_logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

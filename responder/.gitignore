@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+out/
+build/
+coverage/
+next-env.d.ts
+.DS_Store
+Thumbs.db
+.venv/
+ai-service/__pycache__/
+model/cactus-mirage/
+model/laya-multilingual/

@@ -2,26 +2,49 @@
 .env
 .env.*
 !.env.example
-!rakshak-web/.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
-# Dependencies & build outputs
+# Node.js / Next.js / Vite
 node_modules/
-rakshak-web/node_modules/
-rakshak-web/.next/
-rakshak-web/out/
-rakshak-web/build/
-rakshak-web/coverage/
+**/node_modules/
+**/.next/
+**/out/
+**/dist/
+**/build/
+**/coverage/
+**/next-env.d.ts
+**/tsconfig.tsbuildinfo
 
-# Test artifacts
-rakshak-web/test-results/
-rakshak-web/playwright-report/
+# Local SQLite & uploads
+web/data/
+**/data/*.db
 
-# Supabase local temp
-supabase/.temp/
+# Python & Local AI Model Weights (auto-downloaded via responder setup script)
+.venv/
+**/.venv/
+**/__pycache__/
+*.py[cod]
+responder/model/cactus-mirage/
+responder/model/laya-multilingual/
 
-# Local backups
-backups/
+# Android / Gradle
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.hprof
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
 
-# OS & editor
+# OS & Logs
 .DS_Store
 Thumbs.db
+*.log

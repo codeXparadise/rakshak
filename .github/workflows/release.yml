@@ -1,0 +1,46 @@
+name: RAKSHAK Android Release
+
+on:
+  push:
+    tags:
+      - "stable-prototype"
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-apk:
+    name: Build & Publish rakshak.apk
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Android APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare rakshak.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk rakshak.apk
+
+      - name: Publish Release Asset
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "RAKSHAK ${{ github.ref_name }}"
+          files: android/rakshak.apk
+          generate_release_notes: true

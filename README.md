@@ -1,77 +1,81 @@
-# RAKSHAK
+# RAKSHAK — Multi-Platform Emergency Response Ecosystem
 
-Location-based emergency reporting and response coordination platform built with **Next.js 16** (App Router, strict TypeScript), **Tailwind CSS v4**, **shadcn/ui**, **Motion**, **MapLibre GL v5**, and **Supabase** (Postgres + PostGIS, Auth, Storage, Realtime, Edge Functions).
+**RAKSHAK** is a unified, real-time emergency SOS reporting, citizen safety, and AI-assisted responder dispatch platform backed by a **shared Supabase backend** (PostgreSQL, Auth, Realtime, Storage, and strict database-enforced Role-Based Access Control).
 
-> **Important:** RAKSHAK is a coordination aid, not a replacement for official emergency services (**112**, **108**, **101** in India).
-
----
-
-## Architecture & Key Safeguards
-
-- **Non-blocking SOS Submission**: `POST /api/incidents` validates with Zod v4, enforces `client_request_id` idempotency, rate-limits to 10 requests per IP per 10 minutes, optionally stores 10-second audio in a private `incident-audio` bucket, and confirms `"Submitted"` only after database storage succeeds.
-- **Advisory AI (`RAKSHAK AI`)**: Post-submission triage runs asynchronously (`after()` / `analyze-incident` Edge Function) without personal contact details and never overwrites the reporter's selected category.
-- **Strict Status Machine & Audit Trail**: All status transitions pass through `public.transition_case_status()` and are recorded in `public.status_history` and `public.audit_logs`. `"Assigned"` (notified) and `"Accepted"` (explicit responder ownership) are strictly separated.
-- **Row Level Security**: Enabled on every table (`profiles`, `incidents`, `responders`, `assignments`, `status_history`, `audit_logs`, `notifications`).
+> **Important:** RAKSHAK is an emergency coordination prototype and is **not** a replacement for official emergency services (**112**, **108**, **101** in India).
 
 ---
 
-## Repository Layout
+## Repository Structure
 
 ```text
-rakshak/
-├── .github/workflows/ci.yml   # Lint, Vitest, Next build, Playwright E2E
-├── CHANGELOG.md               # Platform release history
-├── supabase/
-│   ├── migrations/            # PostGIS schema, RLS, triggers, Realtime, Storage
-│   ├── functions/             # analyze-incident Edge Function
-│   ├── tests/                 # SQL RLS & status transition tests
-│   └── seed.sql               # Sample verified responders
-└── rakshak-web/               # Next.js 16 web application
+rakshak-app/
+├── .github/workflows/       # CI verification & Android APK release workflows
+├── android/                 # Native Kotlin + Jetpack Compose Citizen Android App
+├── web/                     # Express + Vite + React 19 Citizen Web App
+├── responder/               # Next.js 16 Responder Console + Python Local AI Triage Sidecar
+├── capacitor.config.ts      # Capacitor configuration for web/mobile shell
+├── CHANGELOG.md             # Platform-wide changelog (continuing RAKSHAKS history)
+└── README.md                # This file
 ```
 
 ---
 
-## Prerequisites
+## Core Architecture & Shared Backend
 
-- **Node.js** 22+ and **npm** 10+
-- **Supabase** project (or Docker Desktop for local `supabase start`)
+All three applications connect to the same Supabase project and enforce **strict role separation** at the database, API, and UI levels:
 
----
-
-## Local Setup
-
-1. **Install dependencies**:
-
-   ```bash
-   cd rakshak-web
-   npm install
-   ```
-
-2. **Configure environment variables**:
-
-   ```bash
-   cp .env.example .env.local
-   ```
-
-   Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NVIDIA_API_KEY`, and `NVIDIA_MODEL` in `rakshak-web/.env.local`. Never commit `.env` or `.env.local`.
-
-3. **Run the development server**:
-
-   ```bash
-   npm run dev
-   ```
-
-   Open `http://localhost:3000`.
+- **Citizen Role (`citizen`)** — Used by [android/](android/README.md) and [web/](web/README.md):
+  - Stored in `public.profiles` (`role = 'citizen'`) and `auth.users.app_metadata.role = 'citizen'`.
+  - Citizens can register, manage their Medical ID & Trusted Contacts, trigger Self or Third-Person SOS dispatches, upload audio/photo/video evidence to the `sos-media` bucket, and track live responder progress.
+  - **Strictly blocked** from signing in or registering on the Responder Console (`HTTP 403`).
+- **Responder / Admin Role (`operator` | `supervisor` | `admin`)** — Used by [responder/](responder/README.md):
+  - Stored in `public.responder_profiles` and `auth.users.app_metadata.role`.
+  - All responder routes (`/`, `/cases`, `/human`, `/fire`, `/animal`, `/back-office`, `/profile`, `/safe-zones`) and operational APIs require verified HTTP-only session authentication.
+  - Includes a local Python AI sidecar (`Cactus Mirage` vision/OCR + `Laya Multilingual` priority & division classifier) with cross-platform automated model installation.
+  - **Strictly blocked** from signing into the Citizen Web or Android apps (`HTTP 403`).
+- **Database-Level Mutual Exclusion:**
+  - PostgreSQL triggers (`private.enforce_citizen_role_exclusivity` and `private.enforce_responder_role_exclusivity`) and hardened RLS policies prevent cross-role profile creation or privilege escalation directly at the database layer.
 
 ---
 
-## Verification & Tests
+## Quick Start
 
-Run from `rakshak-web/`:
+### 1. Database Setup (Shared Supabase)
+Apply [web/supabase/schema.sql](web/supabase/schema.sql) to your Supabase PostgreSQL instance. It is fully idempotent and configures all 8 tables, RBAC triggers, RLS policies, Realtime publications, `sos-media` storage policies, and default regional `safe_zones`.
 
+### 2. Citizen Web App (`web/`)
 ```bash
-npm run lint      # ESLint
-npm test          # Vitest unit tests
-npm run build     # TypeScript strict + Next.js production build
-npm run test:e2e  # Playwright E2E suite (TC-01 to TC-06 + mobile checks)
+cd web
+cp .env.example .env   # Fill in Supabase credentials
+npm install
+npm run dev            # http://localhost:3000
 ```
+See [web/README.md](web/README.md) for full details.
+
+### 3. Responder Console & Local AI Sidecar (`responder/`)
+```bash
+cd responder
+cp .env.example .env   # Fill in Supabase credentials (including SUPABASE_SERVICE_ROLE_KEY)
+npm run setup          # Cross-platform: downloads missing AI models, Python deps, & npm deps
+npm run ai:start       # Starts FastAPI AI sidecar on http://127.0.0.1:8001
+npm run dev            # Starts Responder Console on http://localhost:3001
+```
+See [responder/README.md](responder/README.md) for full details.
+
+### 4. Citizen Android App (`android/`)
+Open `android/` in Android Studio or build from CLI:
+```bash
+cd android
+./gradlew assembleDebug
+```
+See [android/README.md](android/README.md) for full details, or download the prebuilt **`rakshak.apk`** from the **GitHub Releases** page (`stable-prototype`).
+
+---
+
+## Verification & CI
+
+- **Web:** `cd web && npm run lint && npx tsx --test src/utils/emergencyLogic.test.ts && npm run build`
+- **Responder:** `cd responder && npm run models:check && npm test && npm run lint && npm run build`
+- **Responder Python Installer:** `cd responder && python -m unittest scripts/test_install.py`
+- **Android:** `cd android && ./gradlew assembleDebug`

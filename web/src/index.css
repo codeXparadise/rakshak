@@ -1,0 +1,212 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Golos Text", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-heading: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-subtle: var(--bg-surface-subtle);
+  --color-border-default: var(--border-default);
+  --color-border-strong: var(--border-strong);
+  --color-strong: var(--text-strong);
+  --color-muted-ink: var(--text-muted);
+  --color-subtle-ink: var(--text-subtle);
+
+  --color-story-amber: var(--story-amber);
+  --color-story-lime: var(--story-lime);
+  --color-story-rose: var(--story-rose);
+  --color-story-sky: var(--story-sky);
+
+  --color-accent-primary: var(--accent-primary);
+  --color-accent-primary-hover: var(--accent-primary-hover);
+  --color-accent-primary-foreground: var(--accent-primary-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+
+  --text-display: var(--font-size-display);
+  --text-h1: var(--font-size-h1);
+  --text-h2: var(--font-size-h2);
+  --text-body: var(--font-size-body);
+  --text-body-sm: 0.875rem;
+  --text-body-lg: var(--font-size-body-lg);
+  --text-caption: var(--font-size-caption);
+
+  --shadow-layered-sm: var(--shadow-sm);
+  --shadow-layered-md: var(--shadow-md);
+  --shadow-layered-lg: var(--shadow-lg);
+}
+
+:root {
+  --bg-canvas: #F6F8FC;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #ECEEF4;
+  --border-default: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --text-strong: #141923;
+  --text-muted: #4A5264;
+  --text-subtle: #555E70;
+
+  --story-amber: #ffbc01;
+  --story-lime: #d0e957;
+  --story-rose: #f2b2d7;
+  --story-sky: #38bdf8;
+
+  --accent-primary: #B6152E;
+  --accent-primary-hover: #9F1239;
+  --accent-primary-foreground: #FFFFFF;
+  --accent-soft: #FFDAD9;
+  --accent-border: rgba(217, 51, 67, 0.25);
+
+  --font-size-display: clamp(2.5rem, 5vw, 4.5rem);
+  --font-size-h1: clamp(2rem, 3.2vw, 3rem);
+  --font-size-h2: clamp(1.5rem, 2.2vw, 2rem);
+  --font-size-body: 1rem;
+  --font-size-body-lg: 1.125rem;
+  --font-size-caption: 0.8125rem;
+
+  --shadow-sm: 0 1px 2px 0 rgb(20 25 35 / 0.05);
+  --shadow-md: 0 4px 12px -2px rgb(20 25 35 / 0.08), 0 1px 3px -1px rgb(20 25 35 / 0.05);
+  --shadow-lg: 0 12px 28px -6px rgb(20 25 35 / 0.12), 0 4px 8px -2px rgb(20 25 35 / 0.06);
+}
+
+.dark {
+  --bg-canvas: #0B0E14;
+  --bg-surface: #131924;
+  --bg-surface-subtle: #1A2230;
+  --border-default: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-strong: #F1F5F9;
+  --text-muted: #CBD5E1;
+  --text-subtle: #94A3B8;
+
+  --accent-primary: #E11D48;
+  --accent-primary-hover: #BE123C;
+  --accent-primary-foreground: #FFFFFF;
+  --accent-soft: rgba(136, 19, 55, 0.45);
+  --accent-border: rgba(251, 113, 133, 0.28);
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+  --shadow-md: 0 6px 16px -2px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 14px 32px -6px rgb(0 0 0 / 0.55);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* Astryx by Meta — Android Tactile Surfaces & Motion Curves */
+@keyframes rakshak-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rakshak-orbit-reverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes rakshak-radar-wave {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes rakshak-ecg-draw {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0.35;
+  }
+  50% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0.35;
+  }
+}
+
+@keyframes astryx-ripple {
+  0% {
+    transform: scale(0);
+    opacity: 0.32;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+.animate-rakshak-orbit {
+  animation: rakshak-orbit 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-rakshak-orbit-reverse {
+  animation: rakshak-orbit-reverse 2.2s linear infinite;
+}
+
+.animate-rakshak-radar {
+  animation: rakshak-radar-wave 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-rakshak-ecg {
+  stroke-dasharray: 120;
+  animation: rakshak-ecg-draw 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-astryx-ripple {
+  animation: astryx-ripple 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Hide scrollbars while retaining smooth touch scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rakshak-orbit,
+  .animate-rakshak-orbit-reverse,
+  .animate-rakshak-radar,
+  .animate-rakshak-ecg,
+  .animate-ping,
+  .animate-pulse {
+    animation: none !important;
+  }
+}
