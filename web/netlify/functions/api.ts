@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { IncomingMessage, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
-import { app } from '../../server';
+import { app } from '../../server/app';
 
 /**
  * Zero-dependency Netlify Functions v2 adapter for the RAKSHAK Express app.

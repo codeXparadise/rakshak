@@ -1,6 +1,8 @@
 import 'dotenv/config';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Pool } from 'pg';
@@ -112,7 +114,7 @@ const IS_SERVERLESS = Boolean(
   process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
 );
 export const DATA_DIR = IS_SERVERLESS
-  ? '/tmp/rakshak-data'
+  ? path.join(os.tmpdir(), 'rakshak-data')
   : path.resolve(process.cwd(), 'data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
@@ -135,20 +137,48 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
-    ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET = (() => {
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
+    return process.env.SESSION_SECRET;
+  }
+  if (
+    process.env.SUPABASE_SERVICE_ROLE_KEY &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY.length >= 16
+  ) {
+    return crypto
+      .createHash('sha256')
+      .update(`rakshak-session:${process.env.SUPABASE_SERVICE_ROLE_KEY}`)
+      .digest('hex');
+  }
+  if (IS_SERVERLESS) {
+    const seed =
+      process.env.SITE_ID ||
+      process.env.NETLIFY_SITE_ID ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      'rakshak-serverless';
+    return crypto.createHash('sha256').update(`rakshak-session:${seed}`).digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+})();
 
-export function signSessionToken(userId: string): string {
+const userTokenStorage = new AsyncLocalStorage<string | undefined>();
+
+export function signSessionToken(userId: string, sbToken?: string): string {
   const payload = Buffer.from(
-    JSON.stringify({ uid: userId, iat: Date.now(), exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })
+    JSON.stringify({
+      uid: userId,
+      ...(sbToken ? { sb: sbToken } : {}),
+      iat: Date.now(),
+      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-export function verifySessionToken(token: string): string | null {
+export function verifySessionPayload(
+  token: string
+): { userId: string; sbToken?: string } | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
@@ -161,13 +191,18 @@ export function verifySessionToken(token: string): string | null {
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       uid?: string;
+      sb?: string;
       exp?: number;
     };
     if (!parsed.uid || !parsed.exp || Date.now() > parsed.exp) return null;
-    return parsed.uid;
+    return { userId: parsed.uid, sbToken: parsed.sb };
   } catch {
     return null;
   }
+}
+
+export function verifySessionToken(token: string): string | null {
+  return verifySessionPayload(token)?.userId ?? null;
 }
 
 export class RoleForbiddenError extends Error {
@@ -184,6 +219,7 @@ class RakshakDatabase {
   private supabase: SupabaseClient | null = null;
   private supabaseAuth: SupabaseClient | null = null;
   private hasServiceRoleKey = false;
+  private lastSbTokens = new Map<string, string>();
   private pgPool: Pool | null = null;
   private supabaseUrl: string;
   private supabaseAnonKey: string;
@@ -615,6 +651,30 @@ class RakshakDatabase {
     return Boolean(this.supabase && status.tablesReady);
   }
 
+  public runWithUserToken<T>(sbToken: string | undefined, fn: () => T): T {
+    return userTokenStorage.run(sbToken, fn);
+  }
+
+  public consumeLastSbToken(userId: string): string | undefined {
+    const token = this.lastSbTokens.get(userId);
+    if (token) this.lastSbTokens.delete(userId);
+    return token;
+  }
+
+  private dbClient(): SupabaseClient {
+    if (this.hasServiceRoleKey || !this.supabaseUrl || !this.supabaseAnonKey) {
+      return this.supabase!;
+    }
+    const sbToken = userTokenStorage.getStore();
+    if (sbToken) {
+      return createClient(this.supabaseUrl, this.supabaseAnonKey, {
+        global: { headers: { Authorization: `Bearer ${sbToken}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    }
+    return this.supabase!;
+  }
+
   public async registerUser(payload: RegistrationPayload): Promise<{
     profile: UserProfile;
     contacts: TrustedContact[];
@@ -647,6 +707,7 @@ class RakshakDatabase {
       }
 
       let resolvedUserId: string = userId;
+      let writeClient: SupabaseClient = this.supabase!;
       if (this.hasServiceRoleKey) {
         const { data: usersList } = await this.supabase!.auth.admin.listUsers({ perPage: 200 });
         const existingAuth = usersList?.users?.find(
@@ -680,9 +741,33 @@ class RakshakDatabase {
             resolvedUserId = createdAuth.user.id;
           }
         }
+      } else if (this.supabaseAuth) {
+        const { data: signUpData, error: signUpErr } = await this.supabaseAuth.auth.signUp({
+          email,
+          password: payload.password,
+          options: {
+            data: {
+              full_name: payload.fullName.trim(),
+              phone,
+            },
+          },
+        });
+        if (signUpErr) {
+          throw new Error(signUpErr.message || 'Unable to register auth user.');
+        }
+        if (signUpData.user?.id) {
+          resolvedUserId = signUpData.user.id;
+        }
+        if (signUpData.session?.access_token) {
+          this.lastSbTokens.set(resolvedUserId, signUpData.session.access_token);
+          writeClient = createClient(this.supabaseUrl, this.supabaseAnonKey, {
+            global: { headers: { Authorization: `Bearer ${signUpData.session.access_token}` } },
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+        }
       }
 
-      const { data: inserted, error: profErr } = await this.supabase!
+      const { data: inserted, error: profErr } = await writeClient
         .from('profiles')
         .insert({
           id: resolvedUserId,
@@ -714,7 +799,7 @@ class RakshakDatabase {
 
       const contacts: TrustedContact[] = [];
       if (payload.emergencyContactName?.trim() && payload.emergencyContactPhone?.trim()) {
-        const { data: contactRow } = await this.supabase!
+        const { data: contactRow } = await writeClient
           .from('trusted_contacts')
           .insert({
             user_id: resolvedUserId,
@@ -737,9 +822,12 @@ class RakshakDatabase {
         granted: Boolean(payload.permissions?.[p.permissionKey]),
         updated_at: now,
       }));
-      await this.supabase!.from('device_permissions').insert(permRows);
+      await writeClient.from('device_permissions').insert(permRows);
 
-      const permissions = await this.getUserPermissions(resolvedUserId);
+      const permissions = await this.runWithUserToken(
+        this.lastSbTokens.get(resolvedUserId),
+        () => this.getUserPermissions(resolvedUserId)
+      );
       return {
         profile: this.mapProfileRow(inserted),
         contacts,
@@ -892,6 +980,10 @@ class RakshakDatabase {
               })
             : this.supabase!;
 
+          if (authData.session?.access_token) {
+            this.lastSbTokens.set(authData.user.id, authData.session.access_token);
+          }
+
           const { data: responderRow } = await userClient
             .from('responder_profiles')
             .select('id')
@@ -948,7 +1040,7 @@ class RakshakDatabase {
 
   public async getProfileById(userId: string): Promise<UserProfile | null> {
     if (await this.useSupabase()) {
-      const { data } = await this.supabase!.from('profiles').select('*').eq('id', userId).single();
+      const { data } = await this.dbClient().from('profiles').select('*').eq('id', userId).single();
       return data ? this.mapProfileRow(data) : null;
     }
     const row = this.sqlite.prepare('SELECT * FROM profiles WHERE id = ?').get(userId) as
@@ -1007,7 +1099,7 @@ class RakshakDatabase {
     };
 
     if (await this.useSupabase()) {
-      const { data, error } = await this.supabase!
+      const { data, error } = await this.dbClient()
         .from('profiles')
         .update(merged)
         .eq('id', userId)
@@ -1063,7 +1155,7 @@ class RakshakDatabase {
     if (!existing) throw new Error('Account not found.');
 
     if (await this.useSupabase()) {
-      const { data: row } = await this.supabase!
+      const { data: row } = await this.dbClient()
         .from('profiles')
         .select('password_hash')
         .eq('id', userId)
@@ -1095,7 +1187,7 @@ class RakshakDatabase {
       }
 
       if (storedHash) {
-        const { error: hashErr } = await this.supabase!
+        const { error: hashErr } = await this.dbClient()
           .from('profiles')
           .update({ password_hash: hashPassword(newPassword), updated_at: new Date().toISOString() })
           .eq('id', userId);
@@ -1117,7 +1209,7 @@ class RakshakDatabase {
 
   public async deleteAccount(userId: string): Promise<void> {
     if (await this.useSupabase()) {
-      const { error } = await this.supabase!.from('profiles').delete().eq('id', userId);
+      const { error } = await this.dbClient().from('profiles').delete().eq('id', userId);
       if (error) throw new Error(error.message);
       return;
     }
@@ -1126,7 +1218,7 @@ class RakshakDatabase {
 
   public async getUserContacts(userId: string): Promise<TrustedContact[]> {
     if (await this.useSupabase()) {
-      const { data } = await this.supabase!
+      const { data } = await this.dbClient()
         .from('trusted_contacts')
         .select('*')
         .eq('user_id', userId)
@@ -1151,13 +1243,14 @@ class RakshakDatabase {
     const now = new Date().toISOString();
 
     if (await this.useSupabase()) {
+      const client = this.dbClient();
       if (input.isPrimary) {
-        await this.supabase!
+        await client
           .from('trusted_contacts')
           .update({ is_primary: false })
           .eq('user_id', userId);
       }
-      const { data, error } = await this.supabase!
+      const { data, error } = await client
         .from('trusted_contacts')
         .insert({
           id,
@@ -1204,7 +1297,7 @@ class RakshakDatabase {
 
   public async deleteContact(userId: string, contactId: string): Promise<boolean> {
     if (await this.useSupabase()) {
-      const { error } = await this.supabase!
+      const { error } = await this.dbClient()
         .from('trusted_contacts')
         .delete()
         .eq('id', contactId)
@@ -1220,7 +1313,7 @@ class RakshakDatabase {
   public async getUserPermissions(userId: string): Promise<DevicePermission[]> {
     let savedRows: Array<Record<string, unknown>> = [];
     if (await this.useSupabase()) {
-      const { data } = await this.supabase!
+      const { data } = await this.dbClient()
         .from('device_permissions')
         .select('*')
         .eq('user_id', userId);
@@ -1257,7 +1350,7 @@ class RakshakDatabase {
     const now = new Date().toISOString();
 
     if (await this.useSupabase()) {
-      await this.supabase!.from('device_permissions').upsert(
+      await this.dbClient().from('device_permissions').upsert(
         {
           user_id: userId,
           permission_key: def.permissionKey,
@@ -1318,13 +1411,14 @@ class RakshakDatabase {
     let media: CaseMediaItem[] = [];
 
     if (await this.useSupabase()) {
+      const client = this.dbClient();
       const [{ data: tl }, { data: md }] = await Promise.all([
-        this.supabase!
+        client
           .from('case_timeline_events')
           .select('*')
           .eq('case_id', caseId)
           .order('step_index', { ascending: true }),
-        this.supabase!
+        client
           .from('case_media')
           .select('*')
           .eq('case_id', caseId)
@@ -1420,7 +1514,8 @@ class RakshakDatabase {
     });
 
     if (await this.useSupabase()) {
-      const { data: caseRow, error } = await this.supabase!
+      const client = this.dbClient();
+      const { data: caseRow, error } = await client
         .from('sos_cases')
         .insert({
           id,
@@ -1449,7 +1544,7 @@ class RakshakDatabase {
         throw new Error(error?.message || 'Failed to dispatch SOS case to Supabase.');
       }
 
-      await this.supabase!.from('case_timeline_events').insert(
+      await client.from('case_timeline_events').insert(
         timelineDraft.map((ev) => ({
           id: crypto.randomUUID(),
           case_id: id,
@@ -1522,7 +1617,7 @@ class RakshakDatabase {
 
   public async getUserCases(userId: string): Promise<SosCase[]> {
     if (await this.useSupabase()) {
-      const { data } = await this.supabase!
+      const { data } = await this.dbClient()
         .from('sos_cases')
         .select('*')
         .eq('user_id', userId)
@@ -1538,7 +1633,7 @@ class RakshakDatabase {
 
   public async getCaseById(userId: string, caseId: string): Promise<SosCase | null> {
     if (await this.useSupabase()) {
-      const { data } = await this.supabase!
+      const { data } = await this.dbClient()
         .from('sos_cases')
         .select('*')
         .eq('id', caseId)
@@ -1561,7 +1656,8 @@ class RakshakDatabase {
     const now = new Date().toISOString();
 
     if (await this.useSupabase()) {
-      await this.supabase!
+      const client = this.dbClient();
+      await client
         .from('sos_cases')
         .update({
           status: next.nextStatus,
@@ -1585,7 +1681,7 @@ class RakshakDatabase {
           newStatus = 'active';
           if (!occurredAt) occurredAt = now;
         }
-        await this.supabase!
+        await client
           .from('case_timeline_events')
           .update({ status: newStatus, occurred_at: occurredAt })
           .eq('id', step.id);
@@ -1657,15 +1753,16 @@ class RakshakDatabase {
 
     // Try uploading directly to Supabase Storage bucket `sos-media` when configured & ready
     const status = await this.probeSupabase(false);
-    if (this.supabase && status.storageReady) {
-      const { error: uploadErr } = await this.supabase.storage
+    const storageClient = this.dbClient();
+    if (this.supabase && (status.storageReady || !this.hasServiceRoleKey)) {
+      const { error: uploadErr } = await storageClient.storage
         .from('sos-media')
         .upload(storagePath, params.fileBuffer, {
           contentType: params.mimeType,
           upsert: false,
         });
       if (!uploadErr) {
-        const { data: urlData } = this.supabase.storage
+        const { data: urlData } = storageClient.storage
           .from('sos-media')
           .getPublicUrl(storagePath);
         if (urlData?.publicUrl) {
@@ -1690,7 +1787,7 @@ class RakshakDatabase {
     }
 
     if (await this.useSupabase()) {
-      const { data, error } = await this.supabase!
+      const { data, error } = await this.dbClient()
         .from('case_media')
         .insert({
           id: mediaId,

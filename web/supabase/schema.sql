@@ -144,6 +144,38 @@ create index if not exists idx_case_media_case_id on public.case_media (case_id)
 create index if not exists idx_case_media_user_id on public.case_media (user_id);
 
 -- ============================================================================
+-- Non-recursive SECURITY DEFINER Role Check Helpers
+-- ============================================================================
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated, service_role;
+
+create or replace function private.is_responder(uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.responder_profiles rp where rp.id = uid);
+$$;
+
+create or replace function private.is_citizen(uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.profiles p where p.id = uid);
+$$;
+
+revoke all on function private.is_responder(uuid) from public, anon;
+revoke all on function private.is_citizen(uuid) from public, anon;
+grant execute on function private.is_responder(uuid) to authenticated, service_role;
+grant execute on function private.is_citizen(uuid) to authenticated, service_role;
+
+-- ============================================================================
 -- Strict Row Level Security (RLS) scoped to authenticated (select auth.uid())
 -- ============================================================================
 alter table public.profiles enable row level security;
@@ -160,14 +192,14 @@ create policy "profiles_select_own" on public.profiles
   for select to authenticated using ((select auth.uid()) = id);
 drop policy if exists "profiles_select_responder" on public.profiles;
 create policy "profiles_select_responder" on public.profiles
-  for select to authenticated using (exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid())));
+  for select to authenticated using (private.is_responder((select auth.uid())));
 drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own" on public.profiles
   for insert to authenticated
   with check (
     (select auth.uid()) = id
     and role = 'citizen'
-    and not exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid()))
+    and not private.is_responder((select auth.uid()))
   );
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
@@ -201,13 +233,13 @@ create policy "sos_cases_select_own" on public.sos_cases
   for select to authenticated using ((select auth.uid()) = user_id);
 drop policy if exists "sos_cases_select_responder" on public.sos_cases;
 create policy "sos_cases_select_responder" on public.sos_cases
-  for select to authenticated using (exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid())));
+  for select to authenticated using (private.is_responder((select auth.uid())));
 drop policy if exists "sos_cases_insert_own" on public.sos_cases;
 create policy "sos_cases_insert_own" on public.sos_cases
   for insert to authenticated
   with check (
     (select auth.uid()) = user_id
-    and not exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid()))
+    and not private.is_responder((select auth.uid()))
   );
 drop policy if exists "sos_cases_update_own" on public.sos_cases;
 create policy "sos_cases_update_own" on public.sos_cases
@@ -215,8 +247,8 @@ create policy "sos_cases_update_own" on public.sos_cases
 drop policy if exists "sos_cases_update_responder" on public.sos_cases;
 create policy "sos_cases_update_responder" on public.sos_cases
   for update to authenticated
-  using (exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid())))
-  with check (exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid())));
+  using (private.is_responder((select auth.uid())))
+  with check (private.is_responder((select auth.uid())));
 
 drop policy if exists "case_timeline_select_own" on public.case_timeline_events;
 create policy "case_timeline_select_own" on public.case_timeline_events
@@ -245,26 +277,26 @@ create policy "safe_zones_read_all" on public.safe_zones
 drop policy if exists "safe_zones_manage_responder" on public.safe_zones;
 create policy "safe_zones_manage_responder" on public.safe_zones
   for all to authenticated
-  using (exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid())))
-  with check (exists (select 1 from public.responder_profiles rp where rp.id = (select auth.uid())));
+  using (private.is_responder((select auth.uid())))
+  with check (private.is_responder((select auth.uid())));
 
 drop policy if exists "responder_profiles_select_own" on public.responder_profiles;
 create policy "responder_profiles_select_own" on public.responder_profiles
   for select to authenticated
-  using ((select auth.uid()) = id and not exists (select 1 from public.profiles p where p.id = (select auth.uid())));
+  using ((select auth.uid()) = id and not private.is_citizen((select auth.uid())));
 drop policy if exists "responder_profiles_insert_authorized" on public.responder_profiles;
 create policy "responder_profiles_insert_authorized" on public.responder_profiles
   for insert to authenticated
   with check (
     (select auth.uid()) = id
     and coalesce((select auth.jwt())->'app_metadata'->>'role', '') in ('operator', 'supervisor', 'admin', 'responder')
-    and not exists (select 1 from public.profiles p where p.id = (select auth.uid()))
+    and not private.is_citizen((select auth.uid()))
   );
 drop policy if exists "responder_profiles_update_own" on public.responder_profiles;
 create policy "responder_profiles_update_own" on public.responder_profiles
   for update to authenticated
-  using ((select auth.uid()) = id and not exists (select 1 from public.profiles p where p.id = (select auth.uid())))
-  with check ((select auth.uid()) = id and not exists (select 1 from public.profiles p where p.id = (select auth.uid())));
+  using ((select auth.uid()) = id and not private.is_citizen((select auth.uid())))
+  with check ((select auth.uid()) = id and not private.is_citizen((select auth.uid())));
 drop policy if exists "responder_profiles_delete_own" on public.responder_profiles;
 create policy "responder_profiles_delete_own" on public.responder_profiles
   for delete to authenticated using ((select auth.uid()) = id);
@@ -320,10 +352,11 @@ create policy "sos_media_owner_delete" on storage.objects
   for delete to authenticated using (bucket_id = 'sos-media' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 -- ============================================================================
--- Private Trigger: Link Pre-Existing Profile Rows on Auth Email Confirmation
+-- Private Triggers: Role Mutual Exclusion & Auth Profile Linking
 -- ============================================================================
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated, service_role;
 
 create or replace function private.enforce_citizen_role_exclusivity()
 returns trigger
